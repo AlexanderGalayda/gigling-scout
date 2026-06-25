@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,7 +14,9 @@ import type { Race, PetStats, RaceHistoryEntry } from '@/lib/types'
 import { toast } from 'sonner'
 
 export default function Home() {
+  const router = useRouter()
   const [address, setAddress] = useState('')
+  const [petSearch, setPetSearch] = useState('')
   const [scoutRace, setScoutRace] = useState<Race | null>(null)
   const [pets, setPets] = useState<PetStats[]>([])
   const [raceHistory, setRaceHistory] = useState<RaceHistoryEntry[]>([])
@@ -76,6 +79,15 @@ export default function Home() {
     loadPets(address)
   }
 
+  const handlePetSearch = (e: React.FormEvent) => {
+    e.preventDefault()
+    const id = petSearch.trim().replace(/^#/, '')
+    if (id && !isNaN(Number(id))) {
+      router.push(`/pet/${id}`)
+      setPetSearch('')
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
       {/* Header */}
@@ -89,7 +101,7 @@ export default function Home() {
               <p className="text-xs text-slate-500">Race intelligence for Gigaverse</p>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex-1 flex gap-2 max-w-xl">
+            <form onSubmit={handleSubmit} className="flex gap-2 max-w-xs sm:max-w-sm flex-1">
               <input
                 type="text"
                 value={address}
@@ -100,10 +112,20 @@ export default function Home() {
               <button
                 type="submit"
                 disabled={petsLoading}
-                className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shrink-0"
               >
                 {petsLoading ? '…' : 'Load'}
               </button>
+            </form>
+
+            <form onSubmit={handlePetSearch} className="flex gap-1.5 shrink-0">
+              <input
+                type="text"
+                value={petSearch}
+                onChange={(e) => setPetSearch(e.target.value)}
+                placeholder="🔍 Pet #..."
+                className="w-28 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm placeholder-slate-500 focus:outline-none focus:border-teal-500 transition-colors"
+              />
             </form>
 
             {globalStats && (
@@ -117,6 +139,11 @@ export default function Home() {
                 <span className="bg-slate-800 px-2 py-1 rounded-full">
                   💰 {globalStats.totalEntryFeeVolumeEth.toFixed(1)} ETH vol
                 </span>
+                {globalStats.jackpotEth > 0 && (
+                  <span className="bg-amber-900/40 border border-amber-600/40 text-amber-300 px-2 py-1 rounded-full font-medium">
+                    🏆 {globalStats.jackpotEth.toFixed(2)} ETH jackpot
+                  </span>
+                )}
               </div>
             )}
           </div>

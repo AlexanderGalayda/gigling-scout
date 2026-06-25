@@ -242,11 +242,13 @@ export async function getLeaderboard(limit = 20): Promise<LeaderboardEntry[]> {
 export async function getGlobalStats(): Promise<GlobalStats> {
   const data = await apiFetch<{ success: boolean; data?: RawGlobalStats }>('/stats')
   const s = data.data ?? {}
+  const volumeEth = weiToEth(s.totalEntryFeeVolumeWei)
   return {
     totalRacesCreated: s.totalRacesCreated ?? 0,
     openRaces: s.racesByPhase?.['1'] ?? 0,
     totalEntries: s.totalEntries ?? 0,
     uniqueRacers: s.uniqueRacers ?? 0,
-    totalEntryFeeVolumeEth: weiToEth(s.totalEntryFeeVolumeWei),
+    totalEntryFeeVolumeEth: volumeEth,
+    jackpotEth: volumeEth * 250 / 10000, // 2.5% jackpotBps
   }
 }

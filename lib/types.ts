@@ -87,6 +87,7 @@ export interface GlobalStats {
   totalEntries: number
   uniqueRacers: number
   totalEntryFeeVolumeEth: number
+  jackpotEth: number
 }
 
 export interface CompatibilityScore {
