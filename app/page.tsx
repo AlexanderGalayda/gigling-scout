@@ -131,7 +131,7 @@ export default function Home() {
             {globalStats && (
               <div className="flex flex-wrap gap-2 text-xs shrink-0">
                 <span className="bg-slate-800 px-2 py-1 rounded-full">
-                  🏁 {globalStats.openRaces} open races
+                  🏁 {races?.length ?? globalStats.openRaces} open to join
                 </span>
                 <span className="bg-slate-800 px-2 py-1 rounded-full">
                   👥 {(globalStats.uniqueRacers ?? 0).toLocaleString()} racers
