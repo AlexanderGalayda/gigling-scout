@@ -1,65 +1,215 @@
-import Image from "next/image";
+'use client'
+
+import { useState, useEffect, useCallback } from 'react'
+import useSWR from 'swr'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Skeleton } from '@/components/ui/skeleton'
+import { PetCard } from './components/PetCard'
+import { RaceCard } from './components/RaceCard'
+import { ScoutModal } from './components/ScoutModal'
+import { Leaderboard } from './components/Leaderboard'
+import { getOpenRaces, getRaceHistory, getPets, getGlobalStats } from '@/lib/api'
+import type { Race, PetStats, RaceHistoryEntry } from '@/lib/types'
+import { toast } from 'sonner'
 
 export default function Home() {
+  const [address, setAddress] = useState('')
+  const [scoutRace, setScoutRace] = useState<Race | null>(null)
+  const [pets, setPets] = useState<PetStats[]>([])
+  const [raceHistory, setRaceHistory] = useState<RaceHistoryEntry[]>([])
+  const [petsLoading, setPetsLoading] = useState(false)
+  const [petsError, setPetsError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const saved = localStorage.getItem('gigling-scout-address')
+    if (saved) setAddress(saved)
+  }, [])
+
+  const { data: races, isLoading: racesLoading } = useSWR(
+    'open-races',
+    () => getOpenRaces(50),
+    { refreshInterval: 30000 }
+  )
+
+  const { data: globalStats } = useSWR('global-stats', getGlobalStats, {
+    refreshInterval: 60000,
+  })
+
+  const loadPets = useCallback(async (addr: string) => {
+    if (!addr.startsWith('0x') || addr.length < 10) {
+      toast.error('Enter a valid 0x wallet address')
+      return
+    }
+    setPetsLoading(true)
+    setPetsError(null)
+    setPets([])
+    setRaceHistory([])
+    localStorage.setItem('gigling-scout-address', addr)
+
+    try {
+      const history = await getRaceHistory(addr, 50)
+      if (history.length === 0) {
+        setPetsError("No races found for this address. Make sure you've raced at least once.")
+        return
+      }
+      const petIds = [...new Set(
+        history.flatMap((h) => h.myPetIds ?? []).filter((id) => id > 0)
+      )]
+      if (petIds.length === 0) {
+        setPetsError('Could not find your pet IDs in race history.')
+        return
+      }
+      const fetched = await getPets(petIds)
+      setPets(fetched)
+      setRaceHistory(history)
+      toast.success(`Loaded ${fetched.length} Giglings 🐴`)
+    } catch {
+      setPetsError('Failed to load pet data. Please try again.')
+      toast.error('Failed to load pets')
+    } finally {
+      setPetsLoading(false)
+    }
+  }, [])
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    loadPets(address)
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-[#0a0a1a] text-white">
+      {/* Header */}
+      <header className="border-b border-slate-800 bg-[#0d0d1f]/80 backdrop-blur sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-4 py-3">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div className="shrink-0">
+              <h1 className="text-xl font-bold bg-gradient-to-r from-purple-400 to-teal-400 bg-clip-text text-transparent">
+                🐴 Gigling Scout
+              </h1>
+              <p className="text-xs text-slate-500">Race intelligence for Gigaverse</p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex-1 flex gap-2 max-w-xl">
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Paste your 0x wallet address…"
+                className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-colors"
+              />
+              <button
+                type="submit"
+                disabled={petsLoading}
+                className="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+              >
+                {petsLoading ? '…' : 'Load'}
+              </button>
+            </form>
+
+            {globalStats && (
+              <div className="flex flex-wrap gap-2 text-xs shrink-0">
+                <span className="bg-slate-800 px-2 py-1 rounded-full">
+                  🏁 {globalStats.openRaces} open races
+                </span>
+                <span className="bg-slate-800 px-2 py-1 rounded-full">
+                  👥 {(globalStats.uniqueRacers ?? 0).toLocaleString()} racers
+                </span>
+                <span className="bg-slate-800 px-2 py-1 rounded-full">
+                  💰 {globalStats.totalEntryFeeVolumeEth.toFixed(1)} ETH vol
+                </span>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 py-6">
+        <Tabs defaultValue="scout">
+          <TabsList className="bg-slate-800/50 border border-slate-700 mb-6">
+            <TabsTrigger value="scout" className="data-[state=active]:bg-purple-600 data-[state=active]:text-white">
+              🏇 Scout
+            </TabsTrigger>
+            <TabsTrigger value="leaderboard" className="data-[state=active]:bg-purple-600 data-[state=active]:text-white">
+              🏆 Leaderboard
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="scout">
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+              {/* My Giglings — 40% */}
+              <section className="lg:col-span-2">
+                <h2 className="font-bold text-base mb-3 text-slate-200">
+                  🐴 My Giglings
+                  {pets.length > 0 && (
+                    <span className="ml-2 text-xs text-slate-400 font-normal">({pets.length})</span>
+                  )}
+                </h2>
+
+                {petsLoading ? (
+                  <div className="space-y-3">
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <Skeleton key={i} className="h-32 w-full bg-slate-800 rounded-xl" />
+                    ))}
+                  </div>
+                ) : petsError ? (
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-6 text-center">
+                    <p className="text-slate-400 text-sm">{petsError}</p>
+                  </div>
+                ) : pets.length === 0 ? (
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-6 text-center">
+                    <p className="text-4xl mb-3">🐴</p>
+                    <p className="text-slate-400 text-sm">
+                      Enter your wallet address to load your Giglings
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[80vh] overflow-y-auto pr-1">
+                    {pets.map((pet) => (
+                      <PetCard key={pet.petId} pet={pet} raceHistory={raceHistory} />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Open Races — 60% */}
+              <section className="lg:col-span-3">
+                <h2 className="font-bold text-base mb-3 text-slate-200">
+                  🏁 Open Races
+                  {races && (
+                    <span className="ml-2 text-xs text-slate-400 font-normal">({races.length} open)</span>
+                  )}
+                </h2>
+
+                {racesLoading ? (
+                  <div className="space-y-3">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Skeleton key={i} className="h-28 w-full bg-slate-800 rounded-xl" />
+                    ))}
+                  </div>
+                ) : !races || races.length === 0 ? (
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-6 text-center">
+                    <p className="text-slate-400 text-sm">No open races right now. Check back soon!</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3 max-h-[80vh] overflow-y-auto pr-1">
+                    {races.map((race) => (
+                      <RaceCard key={race.raceId} race={race} onScout={setScoutRace} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="leaderboard">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-6">
+              <Leaderboard />
+            </div>
+          </TabsContent>
+        </Tabs>
       </main>
+
+      <ScoutModal race={scoutRace} pets={pets} onClose={() => setScoutRace(null)} />
     </div>
-  );
+  )
 }
